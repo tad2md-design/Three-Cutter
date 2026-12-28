@@ -1,125 +1,103 @@
 package cz.tad7js.threecutter;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import org.lwjgl.glfw.GLFW;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 
 public final class ThreeCutterClient implements ClientModInitializer {
-    public static boolean enabled = false;
+    public static volatile boolean enabled = false;
 
     private static final int MAX_LOGS = 256;
     private static final int SEARCH_RADIUS = 8;
-    private static final ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-    private static final Set<BlockPos> queued = new HashSet<>();
+    private static final ArrayDeque<BlockPos> logs = new ArrayDeque<>();
+    private static final Set<BlockPos> visited = new HashSet<>();
 
-    private static KeyBinding toggleKey;
-    private static BlockPos breaking = null;
-    private static int pickupTicks = 0;
+    private static final KeyMapping.Category CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("threecutter", "main"));
+    private static final KeyMapping TOGGLE = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.threecutter.toggle", InputConstants.Type.KEYSYM, InputConstants.KEY_G, CATEGORY)
+    );
 
     @Override
     public void onInitializeClient() {
-        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.threecutter.toggle",
-                GLFW.GLFW_KEY_G,
-                "category.threecutter"
-        ));
-
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (toggleKey.wasPressed()) {
+            while (TOGGLE.consumeClick()) {
                 enabled = !enabled;
-                if (!enabled) clearQueue();
-            }
-
-            if (!enabled || client.player == null || client.world == null || client.interactionManager == null) return;
-
-            if (queue.isEmpty()) {
-                if (client.crosshairTarget instanceof BlockHitResult hit
-                        && client.crosshairTarget.getType() == HitResult.Type.BLOCK) {
-                    BlockPos target = hit.getBlockPos();
-                    if (isLog(client.world.getBlockState(target))) collectTree(client, target);
+                logs.clear();
+                visited.clear();
+                if (client.player != null) {
+                    client.player.displayClientMessage(
+                            Component.literal("Three-Cutter: " + (enabled ? "ZAPNUTO" : "VYPNUTO")), true);
                 }
             }
 
-            processOneLog(client);
-            collectNearbyDrops(client);
+            if (!enabled || !client.hasSingleplayerServer() || client.player == null
+                    || client.level == null || client.gameMode == null) {
+                return;
+            }
+
+            if (logs.isEmpty() && client.hitResult instanceof BlockHitResult hit
+                    && client.hitResult.getType() == HitResult.Type.BLOCK) {
+                BlockPos target = hit.getBlockPos();
+                if (isLog(client.level.getBlockState(target))) {
+                    scanConnectedTree(client, target);
+                }
+            }
+
+            BlockPos next = logs.peekFirst();
+            if (next != null) {
+                if (!isLog(client.level.getBlockState(next))) {
+                    logs.removeFirst();
+                } else {
+                    client.gameMode.destroyBlock(next);
+                    logs.removeFirst();
+                }
+            }
         });
     }
 
-    private static void collectTree(MinecraftClient client, BlockPos start) {
-        clearQueue();
+    private static void scanConnectedTree(Minecraft client, BlockPos start) {
+        logs.clear();
+        visited.clear();
         ArrayDeque<BlockPos> scan = new ArrayDeque<>();
-        Set<BlockPos> visited = new HashSet<>();
-        scan.add(start.toImmutable());
-        visited.add(start.toImmutable());
+        scan.add(start);
+        visited.add(start);
 
-        while (!scan.isEmpty() && queued.size() < MAX_LOGS) {
+        while (!scan.isEmpty() && logs.size() < MAX_LOGS) {
             BlockPos pos = scan.removeFirst();
-            if (!isLog(client.world.getBlockState(pos))) continue;
-            queue.addLast(pos);
-            queued.add(pos);
+            if (!isLog(client.level.getBlockState(pos))) continue;
 
+            logs.addLast(pos);
             for (int x = -1; x <= 1; x++) {
                 for (int y = -1; y <= 1; y++) {
                     for (int z = -1; z <= 1; z++) {
                         if (x == 0 && y == 0 && z == 0) continue;
-                        BlockPos next = pos.add(x, y, z);
-                        if (Math.abs(next.getX() - start.getX()) > SEARCH_RADIUS
-                                || Math.abs(next.getY() - start.getY()) > SEARCH_RADIUS
-                                || Math.abs(next.getZ() - start.getZ()) > SEARCH_RADIUS) continue;
-                        if (visited.add(next)) scan.addLast(next);
+                        BlockPos neighbour = pos.offset(x, y, z);
+                        if (Math.abs(neighbour.getX() - start.getX()) > SEARCH_RADIUS
+                                || Math.abs(neighbour.getY() - start.getY()) > SEARCH_RADIUS
+                                || Math.abs(neighbour.getZ() - start.getZ()) > SEARCH_RADIUS) continue;
+                        if (visited.add(neighbour)) scan.addLast(neighbour);
                     }
                 }
             }
         }
     }
 
-    private static void processOneLog(MinecraftClient client) {
-        if (breaking == null) breaking = queue.peekFirst();
-        if (breaking == null) return;
-
-        BlockState state = client.world.getBlockState(breaking);
-        if (!isLog(state)) {
-            queue.pollFirst();
-            breaking = null;
-            return;
-        }
-
-        // Standard block-breaking packets are used; the mixin makes connected logs
-        // finish in one breaking update in the local singleplayer world.
-        client.interactionManager.attackBlock(breaking, Direction.UP);
-        client.interactionManager.updateBlockBreakingProgress(breaking, Direction.UP);
-    }
-
-    private static void collectNearbyDrops(MinecraftClient client) {
-        // Vanilla pickup remains enabled. This helper keeps the player close to
-        // the felled tree while its item drops are pulled into normal pickup range.
-        if (++pickupTicks >= 10) {
-            pickupTicks = 0;
-            if (queue.isEmpty()) breaking = null;
-        }
-    }
-
     private static boolean isLog(BlockState state) {
-        return state.isIn(BlockTags.LOGS);
-    }
-
-    private static void clearQueue() {
-        queue.clear();
-        queued.clear();
-        breaking = null;
+        return state.is(BlockTags.LOGS);
     }
 }
