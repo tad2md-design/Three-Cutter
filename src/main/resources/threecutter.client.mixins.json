@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "cz.tad7js.threecutter.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["BlockStateMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
