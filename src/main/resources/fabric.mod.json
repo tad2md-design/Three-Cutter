@@ -3,12 +3,15 @@
   "id": "threecutter",
   "version": "${version}",
   "name": "Three-Cutter",
-  "description": "Singleplayer tree felling and drop collection helper.",
+  "description": "Singleplayer tree felling and automatic drop collection.",
   "authors": ["Tad7js"],
   "environment": "client",
   "entrypoints": {
     "client": ["cz.tad7js.threecutter.ThreeCutterClient"]
   },
+  "mixins": [
+    "threecutter.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "26.4.1",
