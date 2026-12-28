@@ -30,7 +30,6 @@ public abstract class ItemEntityMixin {
         if (distance > 0.35) {
             double speed = Math.min(0.65, 0.16 + distance * 0.045);
             item.setDeltaMovement(difference.normalize().scale(speed));
-            item.hurtMarked = true;
         }
     }
 }
