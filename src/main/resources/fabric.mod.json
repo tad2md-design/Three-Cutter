@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "threecutter",
+  "version": "${version}",
+  "name": "Three-Cutter",
+  "description": "Singleplayer tree felling with automatic log collection assistance.",
+  "authors": ["Tad7js"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["cz.tad7js.threecutter.ThreeCutterClient"]
+  },
+  "mixins": ["threecutter.client.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
