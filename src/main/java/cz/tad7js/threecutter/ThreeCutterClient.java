@@ -29,7 +29,7 @@ public final class ThreeCutterClient implements ClientModInitializer {
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath("threecutter", "main"));
     private static final KeyMapping TOGGLE = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.threecutter.toggle", InputConstants.Type.KEYSYM, InputConstants.KEY_G, CATEGORY)
+            new KeyMapping("key.threecutter.toggle", InputConstants.Type.KEYBOARD, InputConstants.KEY_G, CATEGORY)
     );
 
     @Override
@@ -40,8 +40,6 @@ public final class ThreeCutterClient implements ClientModInitializer {
                 logs.clear();
                 visited.clear();
                 if (client.player != null) {
-                    client.player.displayClientMessage(
-                            Component.literal("Three-Cutter: " + (enabled ? "ZAPNUTO" : "VYPNUTO")), true);
                 }
             }
 
