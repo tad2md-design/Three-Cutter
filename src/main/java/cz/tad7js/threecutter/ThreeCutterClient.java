@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
@@ -61,8 +62,15 @@ public final class ThreeCutterClient implements ClientModInitializer {
                 if (!isLog(client.level.getBlockState(next))) {
                     logs.removeFirst();
                 } else {
-                    client.gameMode.destroyBlock(next);
-                    logs.removeFirst();
+                    if (client.gameMode.isDestroying()) {
+                        client.gameMode.continueDestroyBlock(next, Direction.UP);
+                    } else {
+                        client.gameMode.startDestroyBlock(next, Direction.UP);
+                    }
+                    if (!isLog(client.level.getBlockState(next))) {
+                        logs.removeFirst();
+                        client.gameMode.stopDestroyBlock();
+                    }
                 }
             }
         });
